@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agent IA</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --panel: #171a23;
+    --panel-2: #1e2230;
+    --border: #2a2f3f;
+    --text: #e8eaf0;
+    --muted: #9aa1b2;
+    --accent: #ff7000;
+    --accent-2: #ffa14a;
+    --user: #2b3a5e;
+    --ok: #3fb96f;
+    --err: #e5534b;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 20px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  header h1 { font-size: 18px; display: flex; align-items: center; gap: 10px; }
+  header h1 .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+  .header-actions { display: flex; gap: 8px; }
+  button {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px 14px;
+    cursor: pointer;
+    font-size: 13px;
+    transition: background .15s;
+  }
+  button:hover { background: #272c3d; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover { background: var(--accent-2); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+
+  #chat {
+    flex: 1;
+    overflow-y: auto;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-width: 860px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  .msg { max-width: 80%; padding: 12px 16px; border-radius: 14px; line-height: 1.55; font-size: 14px; white-space: pre-wrap; word-wrap: break-word; }
+  .msg.user { align-self: flex-end; background: var(--user); border-bottom-right-radius: 4px; }
+  .msg.assistant { align-self: flex-start; background: var(--panel-2); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+  .msg.tool {
+    align-self: center;
+    background: transparent;
+    border: 1px dashed var(--border);
+    color: var(--muted);
+    font-size: 12px;
+    font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+    max-width: 90%;
+  }
+  .msg.error { align-self: center; background: rgba(229, 83, 75, .12); border: 1px solid var(--err); color: #ff9d97; font-size: 13px; }
+  .msg.typing span { display: inline-block; width: 6px; height: 6px; margin: 0 2px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite; }
+  .msg.typing span:nth-child(2) { animation-delay: .2s; }
+  .msg.typing span:nth-child(3) { animation-delay: .4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+
+  form#composer {
+    display: flex;
+    gap: 10px;
+    padding: 16px 24px 22px;
+    max-width: 860px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  #input {
+    flex: 1;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    color: var(--text);
+    padding: 13px 16px;
+    font-size: 14px;
+    resize: none;
+    font-family: inherit;
+    outline: none;
+  }
+  #input:focus { border-color: var(--accent); }
+
+  dialog {
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 24px;
+    width: min(460px, 92vw);
+  }
+  dialog::backdrop { background: rgba(0, 0, 0, .6); }
+  dialog h2 { font-size: 16px; margin-bottom: 16px; }
+  dialog label { display: block; font-size: 12px; color: var(--muted); margin: 14px 0 6px; }
+  dialog input[type="password"], dialog input[type="text"], dialog select, dialog textarea {
+    width: 100%;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    padding: 10px 12px;
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+  }
+  dialog textarea { resize: vertical; min-height: 80px; }
+  dialog .row { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+  .hint { font-size: 11px; color: var(--muted); margin-top: 6px; }
+  .hint a { color: var(--accent-2); }
+
+  #welcome { text-align: center; color: var(--muted); margin: auto; }
+  #welcome h2 { color: var(--text); font-size: 22px; margin-bottom: 8px; }
+  #welcome p { font-size: 14px; max-width: 420px; }
+  .examples { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 18px; }
+  .examples button { font-size: 12px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1><span class="dot"></span>Agent IA</h1>
+  <div class="header-actions">
+    <button id="btn-clear" title="Effacer la conversation">🗑 Nouveau</button>
+    <button id="btn-settings" class="primary">⚙ Paramètres</button>
+  </div>
+</header>
+
+<div id="chat">
+  <div id="welcome">
+    <h2>👋 Bienvenue</h2>
+    <p>Un assistant IA avec capacités d'agent : il peut utiliser des outils (calculatrice, date et heure) pour répondre à vos questions.</p>
+    <div class="examples">
+      <button data-q="Quel est le périmètre d'un cercle de rayon 7,389 ?">🧮 Un calcul précis</button>
+      <button data-q="Quel jour sommes-nous aujourd'hui et quelle heure est-il ?">📅 Date et heure</button>
+      <button data-q="Explique-moi simplement ce qu'est un agent IA.">💡 Une explication</button>
+    </div>
+  </div>
+</div>
+
+<form id="composer">
+  <textarea id="input" rows="1" placeholder="Écrivez votre message… (Entrée pour envoyer, Maj+Entrée pour une nouvelle ligne)"></textarea>
+  <button type="submit" id="btn-send" class="primary">Envoyer</button>
+</form>
+
+<dialog id="settings">
+  <h2>⚙ Paramètres</h2>
+  <label for="api-key">Clé API Mistral</label>
+  <input type="password" id="api-key" placeholder="Collez votre clé API ici">
+  <p class="hint">Stockée uniquement dans votre navigateur (localStorage). Obtenez-en une gratuite sur <a href="https://console.mistral.ai/api-keys" target="_blank" rel="noopener">console.mistral.ai</a>.</p>
+
+  <label for="model">Modèle</label>
+  <select id="model">
+    <option value="mistral-small-latest">mistral-small-latest (rapide)</option>
+    <option value="mistral-medium-latest">mistral-medium-latest (équilibré)</option>
+    <option value="mistral-large-latest">mistral-large-latest (puissant)</option>
+  </select>
+
+  <label for="system">Instruction système</label>
+  <textarea id="system" placeholder="Vous êtes un assistant utile…"></textarea>
+
+  <div class="row">
+    <button id="btn-cancel" type="button">Annuler</button>
+    <button id="btn-save" type="button" class="primary">Enregistrer</button>
+  </div>
+</dialog>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const chat = $('chat');
+  const welcome = $('welcome');
+  const input = $('input');
+  const sendBtn = $('btn-send');
+  const settings = $('settings');
+
+  const LS = { key: 'agent.apiKey', model: 'agent.model', system: 'agent.system', history: 'agent.history' };
+
+  const DEFAULT_SYSTEM =
+    "Tu es un agent IA utile et concis. Tu réponds en français sauf si on te parle dans une autre langue. " +
+    "Quand une question nécessite un calcul précis, la date ou l'heure actuelle, utilise les outils fournis " +
+    "au lieu de deviner.";
+
+  const cfg = {
+    apiKey: localStorage.getItem(LS.key) || '',
+    model: localStorage.getItem(LS.model) || 'mistral-small-latest',
+    system: localStorage.getItem(LS.system) || DEFAULT_SYSTEM,
+  };
+
+  let history = JSON.parse(localStorage.getItem(LS.history) || '[]');
+  let busy = false;
+
+  const TOOLS = [
+    {
+      type: 'function',
+      function: {
+        name: 'calculatrice',
+        description: "Évalue une expression arithmétique (opérations : + - * / % ** et parenthèses).",
+        parameters: {
+          type: 'object',
+          properties: { expression: { type: 'string', description: "Exemple : (2+3)*4" } },
+          required: ['expression'],
+        },
+      },
+    },
+    {
+      type: 'function',
+      function: {
+        name: 'horloge',
+        description: "Renvoie la date et l'heure actuelles de l'utilisateur.",
+        parameters: { type: 'object', properties: {} },
+      },
+    },
+  ];
+
+  function runTool(name, args) {
+    if (name === 'calculatrice') {
+      const expr = String(args.expression || '');
+      if (!/^[0-9+\-*/%().,\s e]*$/.test(expr) || /[a-df-z]/i.test(expr.replace(/e/g, ''))) {
+        return JSON.stringify({ erreur: 'Expression non autorisée' });
+      }
+      try {
+        const value = Function('"use strict"; return (' + expr.replace(/,/g, '.') + ')')();
+        if (typeof value !== 'number' || !isFinite(value)) return JSON.stringify({ erreur: 'Résultat invalide' });
+        return JSON.stringify({ expression: expr, resultat: value });
+      } catch {
+        return JSON.stringify({ erreur: 'Expression invalide' });
+      }
+    }
+    if (name === 'horloge') {
+      const now = new Date();
+      return JSON.stringify({
+        date: now.toLocaleDateString('fr-FR', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }),
+        heure: now.toLocaleTimeString('fr-FR'),
+      });
+    }
+    return JSON.stringify({ erreur: 'Outil inconnu' });
+  }
+
+  function saveHistory() {
+    localStorage.setItem(LS.history, JSON.stringify(history.slice(-40)));
+  }
+
+  function addMsg(role, text) {
+    const div = document.createElement('div');
+    div.className = 'msg ' + role;
+    div.textContent = text;
+    chat.appendChild(div);
+    chat.scrollTop = chat.scrollHeight;
+    return div;
+  }
+
+  function renderHistory() {
+    welcome.style.display = history.length ? 'none' : '';
+    for (const m of history) {
+      if (m.role === 'tool') {
+        addMsg('tool', '🔧 Outil : ' + m.name + ' → ' + m.content);
+      } else if (m.role === 'user' || m.role === 'assistant') {
+        addMsg(m.role, m.content || '');
+      }
+    }
+  }
+
+  function clearChat() {
+    history = [];
+    saveHistory();
+    chat.innerHTML = '';
+    chat.appendChild(welcome);
+    welcome.style.display = '';
+  }
+
+  async function callApi(messages) {
+    const res = await fetch('https://api.mistral.ai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + cfg.apiKey,
+      },
+      body: JSON.stringify({ model: cfg.model, messages, tools: TOOLS }),
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw new Error('Erreur API ' + res.status + (body ? ' — ' + body.slice(0, 200) : ''));
+    }
+    return (await res.json()).choices[0].message;
+  }
+
+  async function runAgent(userText) {
+    busy = true;
+    sendBtn.disabled = true;
+    const typing = addMsg('assistant typing', '');
+    typing.innerHTML = '<span></span><span></span><span></span>';
+
+    const messages = [{ role: 'system', content: cfg.system }, ...history, { role: 'user', content: userText }];
+
+    try {
+      let reply = await callApi(messages);
+      let guard = 0;
+      while (reply.tool_calls && reply.tool_calls.length && guard++ < 5) {
+        messages.push({ role: 'assistant', content: reply.content || '', tool_calls: reply.tool_calls });
+        for (const call of reply.tool_calls) {
+          let args = {};
+          try { args = JSON.parse(call.function.arguments || '{}'); } catch { /* args invalides */ }
+          const result = runTool(call.function.name, args);
+          typing.remove();
+          addMsg('tool', '🔧 Outil : ' + call.function.name + ' → ' + result);
+          typing.innerHTML = '<span></span><span></span><span></span>';
+          chat.appendChild(typing);
+          chat.scrollTop = chat.scrollHeight;
+          messages.push({ role: 'tool', name: call.function.name, content: result });
+        }
+        reply = await callApi(messages);
+      }
+      typing.remove();
+      const text = (reply.content || '').trim() || '(réponse vide)';
+      addMsg('assistant', text);
+      history.push({ role: 'user', content: userText }, { role: 'assistant', content: text });
+      saveHistory();
+    } catch (err) {
+      typing.remove();
+      addMsg('error', '⚠ ' + err.message);
+    } finally {
+      busy = false;
+      sendBtn.disabled = false;
+      input.focus();
+    }
+  }
+
+  $('composer').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text || busy) return;
+    if (!cfg.apiKey) {
+      addMsg('error', "⚠ Ajoutez d'abord votre clé API Mistral dans les paramètres (bouton ⚙ en haut à droite).");
+      settings.showModal();
+      return;
+    }
+    input.value = '';
+    input.style.height = 'auto';
+    welcome.style.display = 'none';
+    addMsg('user', text);
+    runAgent(text);
+  });
+
+  input.addEventListener('input', () => {
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 160) + 'px';
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      $('composer').requestSubmit();
+    }
+  });
+
+  document.querySelectorAll('.examples button').forEach((b) =>
+    b.addEventListener('click', () => { input.value = b.dataset.q; $('composer').requestSubmit(); })
+  );
+
+  $('btn-clear').addEventListener('click', clearChat);
+
+  $('btn-settings').addEventListener('click', () => {
+    $('api-key').value = cfg.apiKey;
+    $('model').value = cfg.model;
+    $('system').value = cfg.system;
+    settings.showModal();
+  });
+  $('btn-cancel').addEventListener('click', () => settings.close());
+  $('btn-save').addEventListener('click', () => {
+    cfg.apiKey = $('api-key').value.trim();
+    cfg.model = $('model').value;
+    cfg.system = $('system').value.trim() || DEFAULT_SYSTEM;
+    localStorage.setItem(LS.key, cfg.apiKey);
+    localStorage.setItem(LS.model, cfg.model);
+    localStorage.setItem(LS.system, cfg.system);
+    settings.close();
+  });
+
+  renderHistory();
+  input.focus();
+})();
+</script>
+</body>
+</html>
